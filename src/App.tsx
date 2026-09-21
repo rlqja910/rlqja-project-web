@@ -23,6 +23,7 @@ import { LoyalUserModal } from './components/LoyalUserModal';
 import { useMagaMode } from './hooks/useMagaMode';
 import { InfoBoardView } from './views/InfoBoardView';
 import { PatchNotesView } from './views/PatchNotesView';
+import { WhaleRadarView } from './views/WhaleRadarView';
 import { PixelIcon } from './components/PixelIcon';
 
 interface Post {
@@ -497,6 +498,7 @@ function App() {
           )}
           {activeTab === 'patchnotes' && <PatchNotesView patchNotes={patchNotes} />}
           {activeTab === 'calc-avg' && <AverageCalculatorView />}
+          {activeTab === 'whale-radar' && <WhaleRadarView />}
           {activeTab === 'reverse-trade' && <ReverseTradeView />}
           {activeTab === 'buyback' && <BuybackTrackerView />}
           {activeTab === 'feedback' && <FeedbackView />}
@@ -510,7 +512,7 @@ function App() {
           
           {activeTab === 'retail-radar' && <RetailRadarView />}
           {activeTab === 'short-squeeze' && <ShortSqueezeView />}
-          {activeTab !== 'home' && activeTab !== 'whale' && activeTab !== 'report' && activeTab !== 'patchnotes' && activeTab !== 'scouter' && activeTab !== 'calc-avg' && activeTab !== 'calc-compound' && activeTab !== 'fomo' && activeTab !== 'admin-secret-2026' && activeTab !== 'kore-live' && activeTab !== 'fortune' && activeTab !== 'admin' && activeTab !== 'reverse-trade' && activeTab !== 'buyback' && activeTab !== 'feedback' && activeTab !== 'classic-games' && activeTab !== 'info-board' && activeTab !== 'retail-radar' && activeTab !== 'short-squeeze' && (
+          {activeTab !== 'home' && activeTab !== 'whale' && activeTab !== 'report' && activeTab !== 'patchnotes' && activeTab !== 'scouter' && activeTab !== 'calc-avg' && activeTab !== 'calc-compound' && activeTab !== 'fomo' && activeTab !== 'admin-secret-2026' && activeTab !== 'kore-live' && activeTab !== 'fortune' && activeTab !== 'admin' && activeTab !== 'reverse-trade' && activeTab !== 'buyback' && activeTab !== 'feedback' && activeTab !== 'classic-games' && activeTab !== 'info-board' && activeTab !== 'retail-radar' && activeTab !== 'short-squeeze' && activeTab !== 'whale-radar' && (
             <div className="flex flex-col items-center justify-center py-20 text-center animate-in fade-in duration-500">
                <div className="mb-6 flex justify-center"><PixelIcon name="tools" className="w-16 h-16 text-slate-500" /></div>
                <h2 className="text-2xl font-bold text-white mb-2">공사 중입니다</h2>
