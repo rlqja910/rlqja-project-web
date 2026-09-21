@@ -1,5 +1,6 @@
 import { PixelIcon } from '../components/PixelIcon';
 import { useState, useEffect } from 'react';
+import { WhaleRadarView } from './WhaleRadarView';
 
 interface StatData {
   totalVisitors: number;
@@ -36,7 +37,7 @@ export function AdminView({ onForceFetch, isFetching, onClose }: { onForceFetch?
   const [totalPages, setTotalPages] = useState(0);
   const [isSearchesExpanded, setIsSearchesExpanded] = useState(false);
   const [isPageViewsExpanded, setIsPageViewsExpanded] = useState(false);
-  const [activeTab, setActiveTab] = useState<'stats' | 'logs' | 'push' | 'feedbacks' | 'scheduler'>('stats');
+  const [activeTab, setActiveTab] = useState<'stats' | 'logs' | 'push' | 'feedbacks' | 'scheduler' | 'whale'>('stats');
   const [filterVisitorId, setFilterVisitorId] = useState<string>('');
   const [feedbacks, setFeedbacks] = useState<any[]>([]);
   const [pushPayload, setPushPayload] = useState({ title: '⚠️ [긴급] KOREKORE 속보', body: '', url: 'https://korekore.vercel.app', targetVisitorIds: '' });
@@ -245,6 +246,16 @@ export function AdminView({ onForceFetch, isFetching, onClose }: { onForceFetch?
             }`}
           >
             <PixelIcon name="clock" className="w-4 h-4 inline mr-1" /> 스케줄러 이력
+          </button>
+          <button
+            onClick={() => setActiveTab('whale')}
+            className={`px-4 sm:px-6 py-2.5 sm:py-3 font-pixel text-xs sm:text-sm transition-all whitespace-nowrap flex-1 brutal-border ${
+              activeTab === 'whale' 
+                ? 'bg-[#2d1b54] text-red-400 shadow-[0_0_15px_rgba(239,68,68,0.4)] scale-105' 
+                : 'bg-[#0f0c29] text-slate-400 hover:text-white'
+            }`}
+          >
+            <PixelIcon name="eye" className="w-4 h-4 inline mr-1" /> 세력 매집 레이더
           </button>
         </div>
 
@@ -810,6 +821,13 @@ export function AdminView({ onForceFetch, isFetching, onClose }: { onForceFetch?
                 </button>
               </div>
             )}
+          </div>
+        )}
+
+        {activeTab === 'whale' && (
+          <div className="bg-slate-800 p-6 rounded-lg overflow-x-auto border border-slate-700">
+            <h3 className="text-xl font-bold mb-4 text-red-400">🚨 프리마켓 세력 포착</h3>
+            <WhaleRadarView />
           </div>
         )}
       </div>

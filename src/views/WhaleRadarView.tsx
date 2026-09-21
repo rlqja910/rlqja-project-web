@@ -12,21 +12,8 @@ interface Whale {
 }
 
 export const WhaleRadarView: React.FC = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [pin, setPin] = useState('');
   const [whales, setWhales] = useState<Whale[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (pin === '8282') {
-      setIsAuthenticated(true);
-      fetchWhales();
-    } else {
-      alert('비밀번호가 틀렸습니다.');
-      setPin('');
-    }
-  };
 
   const fetchWhales = async () => {
     setIsLoading(true);
@@ -44,35 +31,10 @@ export const WhaleRadarView: React.FC = () => {
   };
 
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (isAuthenticated) {
-      interval = setInterval(fetchWhales, 180000); // 3분 주기 갱신
-    }
+    fetchWhales();
+    const interval = setInterval(fetchWhales, 180000); // 3분 주기 갱신
     return () => clearInterval(interval);
-  }, [isAuthenticated]);
-
-  if (!isAuthenticated) {
-    return (
-      <div className="admin-login-container">
-        <h2 style={{ color: '#00ffa3', marginBottom: '1rem', textShadow: '0 0 10px #00ffa3' }}>
-          🚨 극비: 프리마켓 세력 레이더
-        </h2>
-        <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'center' }}>
-          <input
-            type="password"
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            placeholder="PIN 입력"
-            style={{ padding: '0.8rem', borderRadius: '8px', border: '1px solid #333', background: '#111', color: 'white', textAlign: 'center', letterSpacing: '0.2em' }}
-            autoFocus
-          />
-          <button type="submit" style={{ padding: '0.8rem 2rem', background: '#00ffa3', color: '#000', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>
-            입장하기
-          </button>
-        </form>
-      </div>
-    );
-  }
+  }, []);
 
   return (
     <div className="whale-radar-container" style={{ padding: '2rem' }}>
@@ -143,13 +105,6 @@ export const WhaleRadarView: React.FC = () => {
           0% { opacity: 1; }
           50% { opacity: 0.2; }
           100% { opacity: 1; }
-        }
-        .admin-login-container {
-          height: 70vh;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
         }
       `}</style>
     </div>
