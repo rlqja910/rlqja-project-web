@@ -1,13 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  Headphones,
+  Disc3,
   ClipboardPaste,
   X,
   Download,
-  Loader2,
   CheckCircle2,
   AlertCircle,
-  Music2,
+  Music,
+  Sparkles,
+  Plus,
+  History,
+  Volume2,
 } from 'lucide-react';
 
 interface PreviewInfo {
@@ -15,6 +18,14 @@ interface PreviewInfo {
   title: string;
   authorName: string;
   thumbnailUrl: string;
+}
+
+interface SavedTrack {
+  id: string;
+  title: string;
+  filename: string;
+  thumbnailUrl: string;
+  savedAt: string;
 }
 
 const extractYoutubeId = (raw: string): string | null => {
@@ -48,16 +59,45 @@ const extractYoutubeId = (raw: string): string | null => {
   return null;
 };
 
+const formatNowTime = () =>
+  new Intl.DateTimeFormat('ko-KR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(new Date());
+
 export function YoutubeAudioPage() {
   const [url, setUrl] = useState('');
   const [preview, setPreview] = useState<PreviewInfo | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [status, setStatus] = useState<'idle' | 'working' | 'done'>('idle');
-  const [statusText, setStatusText] = useState('');
+  const [stepIdx, setStepIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [doneFile, setDoneFile] = useState<string | null>(null);
+  const [recentTracks, setRecentTracks] = useState<SavedTrack[]>(() => {
+    try {
+      const raw = localStorage.getItem('yt_mp3_recent');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
 
-  // 주소 입력/붙여넣기 즉시 썸네일 + 제목 자동 미리보기 (YouTube oEmbed)
+  // 변환 진행 단계 안내 애니메이션
+  useEffect(() => {
+    if (status !== 'working') {
+      setStepIdx(0);
+      return;
+    }
+    const t1 = window.setTimeout(() => setStepIdx(1), 3500);
+    const t2 = window.setTimeout(() => setStepIdx(2), 11000);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [status]);
+
+  // 주소 입력/붙여넣기 즉시 썸네일 + 제목 자동 미리보기
   useEffect(() => {
     const videoId = extractYoutubeId(url);
     if (!videoId) {
@@ -83,17 +123,16 @@ export function YoutubeAudioPage() {
         if (!cancelled) {
           setPreview({
             videoId,
-            title: data.title || '유튜브 영상',
+            title: data.title || '유튜브 노래',
             authorName: data.author_name || '',
             thumbnailUrl: data.thumbnail_url || fallbackThumb,
           });
         }
       } catch {
-        // oEmbed가 막힌 일부 영상도 기본 썸네일은 표시
         if (!cancelled) {
           setPreview({
             videoId,
-            title: '유튜브 영상이 확인되었습니다',
+            title: '유튜브 영상이 확인되었어요',
             authorName: '',
             thumbnailUrl: fallbackThumb,
           });
@@ -103,7 +142,7 @@ export function YoutubeAudioPage() {
           setLoadingPreview(false);
         }
       }
-    }, 250);
+    }, 220);
 
     return () => {
       cancelled = true;
@@ -118,6 +157,9 @@ export function YoutubeAudioPage() {
         setUrl(text.trim());
         setError(null);
         setDoneFile(null);
+        setStatus('idle');
+      } else {
+        setError('복사된 주소가 없어요. 유튜브에서 링크 복사를 먼저 눌러 주세요.');
       }
     } catch {
       setError('입력칸을 길게 눌러 직접 붙여넣기 해 주세요.');
@@ -146,7 +188,6 @@ export function YoutubeAudioPage() {
 
     const cleanUrl = `https://www.youtube.com/watch?v=${videoId}`;
     setStatus('working');
-    setStatusText('MP3 음악 파일로 변환하고 있어요... (15~30초 정도 걸려요)');
     setError(null);
     setDoneFile(null);
 
@@ -162,7 +203,6 @@ export function YoutubeAudioPage() {
         return;
       }
 
-      setStatusText('MP3 파일을 저장하고 있어요...');
       const blob = await res.blob();
       let filename = `${(preview?.title || '유튜브_음악').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.mp3`;
 
@@ -187,60 +227,130 @@ export function YoutubeAudioPage() {
 
       setDoneFile(filename);
       setStatus('done');
+
+      // 최근 저장한 곡 기록 (중복 방지, 최대 6곡)
+      const newTrack: SavedTrack = {
+        id: `${videoId}-${Date.now()}`,
+        title: preview?.title || filename.replace(/\.mp3$/i, ''),
+        filename,
+        thumbnailUrl: preview?.thumbnailUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        savedAt: formatNowTime(),
+      };
+      setRecentTracks((prev) => {
+        const next = [newTrack, ...prev.filter((t) => t.filename !== filename)].slice(0, 6);
+        try {
+          localStorage.setItem('yt_mp3_recent', JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+        return next;
+      });
     } catch {
       setError('인터넷 연결을 확인한 뒤 다시 눌러 주세요.');
       setStatus('idle');
     }
   };
 
+  const progressLabels = [
+    '유튜브에서 소리를 가져오고 있어요...',
+    'USB 스피커용 MP3로 깔끔하게 다듬는 중...',
+    '거의 다 됐어요! 곧 저장됩니다...',
+  ];
+
   return (
     <div
-      className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#07070b] text-zinc-100 flex flex-col items-center justify-center px-5 py-8 selection:bg-rose-500/30 selection:text-rose-200"
+      className="relative min-h-[100dvh] w-full overflow-x-hidden bg-gradient-to-b from-[#FFF9F5] via-[#FFF4EE] to-[#F7F3FF] text-[#1C1917] flex flex-col items-center px-4 py-7 sm:px-6 sm:py-12 selection:bg-rose-200 selection:text-rose-950"
       style={{
         fontFamily:
           '"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif',
       }}
     >
-      {/* Ambient Glow */}
+      {/* Inline Keyframes for Silky LP Spin & Equalizer */}
+      <style>{`
+        @keyframes lpSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        @keyframes eqBounce {
+          0%, 100% { transform: scaleY(0.35); }
+          50% { transform: scaleY(1); }
+        }
+        @keyframes softFadeUp {
+          from { opacity: 0; transform: translateY(10px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-lp-slow { animation: lpSpin 8s linear infinite; }
+        .animate-lp-fast { animation: lpSpin 1.8s linear infinite; }
+        .animate-fade-up { animation: softFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+      `}</style>
+
+      {/* Soft Watercolor Ambient Blobs */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-36 left-1/2 h-[340px] w-[340px] sm:h-[500px] sm:w-[500px] -translate-x-1/2 rounded-full bg-rose-500/18 blur-[120px]" />
-        <div className="absolute bottom-[-120px] right-[-60px] h-[280px] w-[280px] rounded-full bg-violet-600/15 blur-[120px]" />
+        <div className="absolute -top-24 -left-16 h-72 w-72 sm:h-96 sm:w-96 rounded-full bg-[#FFD6CC]/60 blur-[90px]" />
+        <div className="absolute top-1/3 -right-20 h-72 w-72 sm:h-96 sm:w-96 rounded-full bg-[#FFE4C4]/55 blur-[95px]" />
+        <div className="absolute -bottom-24 left-1/4 h-72 w-72 sm:h-96 sm:w-96 rounded-full bg-[#E9D8FD]/55 blur-[100px]" />
       </div>
 
-      <main className="relative z-10 w-full max-w-md">
-        {/* Header */}
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-rose-400/25 bg-rose-500/10 px-4 py-1.5 text-xs font-semibold text-rose-300">
-            <Headphones className="h-4 w-4" />
-            유튜브 소리만 저장하기
+      <main className="relative z-10 w-full max-w-md flex flex-col gap-5">
+        {/* Luxury Boutique Header */}
+        <header className="text-center pt-1">
+          <div className="inline-flex items-center gap-2.5 rounded-full bg-white/85 backdrop-blur-md border border-rose-200/70 px-4 py-1.5 shadow-[0_6px_20px_rgba(244,63,94,0.08)]">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-tr from-[#FF5E7E] to-[#FF8A5B] text-white shadow-sm">
+              <Disc3
+                className={`h-4 w-4 ${status === 'working' ? 'animate-lp-fast' : 'animate-lp-slow'}`}
+              />
+            </span>
+            <span className="text-xs sm:text-[13px] font-bold tracking-tight text-rose-600">
+              유튜브 소리만 쏙 · MP3 음악 저장소
+            </span>
           </div>
 
-          <h1 className="mt-3.5 text-[28px] sm:text-4xl font-extrabold tracking-tight leading-tight text-white">
-            유튜브 링크 넣으면
+          <h1 className="mt-4 text-[30px] sm:text-[36px] font-extrabold tracking-tight leading-[1.22] text-[#1C1917]">
+            듣고 싶은 노래,
             <br />
-            <span className="bg-gradient-to-r from-rose-400 via-pink-300 to-violet-300 bg-clip-text text-transparent">
-              MP3 음악 파일로 저장
+            <span className="bg-gradient-to-r from-[#F43F5E] via-[#FB7185] to-[#F97316] bg-clip-text text-transparent">
+              MP3로 바로 담아가세요
             </span>
           </h1>
-        </div>
 
-        {/* Main Card */}
-        <section className="rounded-3xl border border-white/10 bg-zinc-900/75 backdrop-blur-2xl p-5 sm:p-7 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+          <p className="mt-2 text-sm sm:text-[15px] font-medium text-stone-500">
+            유튜브 주소만 넣으면 USB 스피커에서 바로 나오는 MP3 완성!
+          </p>
+        </header>
+
+        {/* Main Pure-White Soft Card */}
+        <section className="rounded-[32px] bg-white/92 backdrop-blur-xl border border-white shadow-[0_20px_60px_rgba(244,63,94,0.10),0_4px_16px_rgba(28,25,23,0.04)] p-5 sm:p-7">
           <form onSubmit={handleConvertAndDownload} className="space-y-4">
-            {/* Step 1: Paste / Input */}
+            {/* Step 1: URL Input */}
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <label htmlFor="yt-url" className="text-sm font-semibold text-zinc-200">
-                  1. 유튜브 주소 입력
+              <div className="flex items-center justify-between mb-2.5">
+                <label
+                  htmlFor="yt-url"
+                  className="inline-flex items-center gap-1.5 text-[15px] font-bold text-stone-800"
+                >
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-100 text-xs font-extrabold text-rose-600">
+                    1
+                  </span>
+                  유튜브 주소 넣기
                 </label>
-                {!url && (
+
+                {!url ? (
                   <button
                     type="button"
                     onClick={handlePaste}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/25 active:scale-95 transition"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200/80 px-3.5 py-1.5 text-xs sm:text-[13px] font-bold text-rose-600 shadow-xs hover:bg-rose-100 active:scale-95 transition"
                   >
                     <ClipboardPaste className="h-3.5 w-3.5" />
                     복사한 주소 붙여넣기
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-500 hover:bg-stone-200 active:scale-95 transition"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    비우기
                   </button>
                 )}
               </div>
@@ -256,16 +366,17 @@ export function YoutubeAudioPage() {
                   onChange={(e) => {
                     setUrl(e.target.value);
                     setDoneFile(null);
+                    setStatus('idle');
                     if (error) setError(null);
                   }}
-                  className="w-full rounded-2xl border border-white/15 bg-black/50 py-4 pl-4 pr-12 text-base text-white placeholder-zinc-500 outline-none transition focus:border-rose-400/70 focus:ring-2 focus:ring-rose-500/20"
+                  className="w-full rounded-2xl border-2 border-stone-200/90 bg-[#FAF8F6] py-4 pl-4 pr-11 text-[16px] font-medium text-stone-900 placeholder-stone-400 outline-none transition focus:border-rose-400 focus:bg-white focus:ring-4 focus:ring-rose-100"
                 />
                 {url && (
                   <button
                     type="button"
                     onClick={handleClear}
-                    aria-label="지우기"
-                    className="absolute right-2.5 rounded-xl p-2 text-zinc-400 hover:bg-white/10 hover:text-white transition"
+                    aria-label="입력 지우기"
+                    className="absolute right-2.5 rounded-full p-2 text-stone-400 hover:bg-stone-200/70 hover:text-stone-700 transition"
                   >
                     <X className="h-5 w-5" />
                   </button>
@@ -273,34 +384,40 @@ export function YoutubeAudioPage() {
               </div>
             </div>
 
-            {/* Instant Preview Card */}
+            {/* Instant Album-Cover Preview */}
             {loadingPreview && (
-              <div className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-black/35 py-5 text-sm text-zinc-400">
-                <Loader2 className="h-4 w-4 animate-spin text-rose-400" />
-                어떤 영상인지 확인하는 중...
+              <div className="animate-fade-up flex items-center justify-center gap-2.5 rounded-2xl border border-rose-100 bg-rose-50/50 py-5 text-sm font-semibold text-rose-500">
+                <Disc3 className="h-5 w-5 animate-lp-fast" />
+                어떤 노래인지 불러오는 중...
               </div>
             )}
 
             {!loadingPreview && preview && (
-              <div className="overflow-hidden rounded-2xl border border-white/12 bg-black/45 transition-all">
-                <div className="relative aspect-video w-full overflow-hidden bg-zinc-950">
+              <div className="animate-fade-up overflow-hidden rounded-[24px] border border-stone-200/80 bg-[#FFFCFA] shadow-[0_8px_24px_rgba(28,25,23,0.06)]">
+                <div className="relative aspect-video w-full overflow-hidden bg-stone-200">
                   <img
                     src={preview.thumbnailUrl}
                     alt={preview.title}
                     className="h-full w-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
-                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/70 backdrop-blur px-2.5 py-1 text-[11px] font-semibold text-emerald-300 border border-emerald-400/30">
-                    <Music2 className="h-3 w-3" />
-                    이 영상 맞나요?
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/10" />
+                  <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur px-3 py-1 text-xs font-bold text-emerald-700 shadow-sm">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    이 노래 맞나요?
+                  </span>
+                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/65 backdrop-blur px-2.5 py-1 text-[11px] font-bold text-white">
+                    <Volume2 className="h-3.5 w-3.5 text-rose-300" />
+                    고음질 MP3
                   </span>
                 </div>
-                <div className="p-3.5 sm:p-4">
-                  <p className="text-sm sm:text-[15px] font-bold text-white leading-snug line-clamp-2">
+
+                <div className="p-4">
+                  <p className="text-[16px] font-extrabold text-stone-900 leading-snug line-clamp-2">
                     {preview.title}
                   </p>
                   {preview.authorName && (
-                    <p className="mt-1 text-xs text-zinc-400 truncate">
+                    <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-stone-500 truncate">
+                      <Music className="h-3.5 w-3.5 text-rose-400 shrink-0" />
                       {preview.authorName}
                     </p>
                   )}
@@ -308,57 +425,165 @@ export function YoutubeAudioPage() {
               </div>
             )}
 
-            {/* Step 2: 1-Click Download */}
+            {/* Step 2: Big Tactile CTA Button */}
             <button
               type="submit"
               disabled={status === 'working'}
-              className="w-full flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-rose-500 via-pink-500 to-violet-600 px-5 py-4 text-base sm:text-lg font-extrabold text-white shadow-[0_12px_32px_rgba(244,63,94,0.35)] hover:brightness-110 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed transition"
+              className="group relative w-full overflow-hidden rounded-2xl bg-gradient-to-r from-[#FF4D6D] via-[#FF6573] to-[#FF875B] px-5 py-4.5 text-[17px] sm:text-lg font-extrabold text-white shadow-[0_14px_30px_rgba(255,77,109,0.34)] hover:brightness-105 active:scale-[0.98] disabled:opacity-80 disabled:cursor-not-allowed transition"
             >
-              {status === 'working' ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  변환 중...
-                </>
-              ) : (
-                <>
-                  <Download className="h-5 w-5" />
-                  {preview ? '이 영상 MP3 음악 파일로 받기' : 'MP3 파일로 바로 받기'}
-                </>
-              )}
+              <span className="relative z-10 flex items-center justify-center gap-2.5">
+                {status === 'working' ? (
+                  <>
+                    {/* Animated Equalizer Bars */}
+                    <span className="flex items-end gap-0.5 h-4" aria-hidden="true">
+                      <span
+                        className="w-1 h-full rounded-full bg-white origin-bottom"
+                        style={{ animation: 'eqBounce 0.7s ease-in-out infinite' }}
+                      />
+                      <span
+                        className="w-1 h-full rounded-full bg-white origin-bottom"
+                        style={{ animation: 'eqBounce 0.7s ease-in-out 0.18s infinite' }}
+                      />
+                      <span
+                        className="w-1 h-full rounded-full bg-white origin-bottom"
+                        style={{ animation: 'eqBounce 0.7s ease-in-out 0.36s infinite' }}
+                      />
+                    </span>
+                    MP3 만드는 중...
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-5 w-5 transition-transform group-hover:translate-y-0.5" />
+                    {preview ? '이 노래 MP3로 바로 받기' : 'MP3 파일로 바로 받기'}
+                  </>
+                )}
+              </span>
             </button>
           </form>
 
-          {/* Working Status */}
+          {/* Working Progress Banner */}
           {status === 'working' && (
-            <p className="mt-4 text-center text-sm text-zinc-300 animate-pulse">
-              {statusText}
-            </p>
+            <div className="animate-fade-up mt-4 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3.5 text-center">
+              <p className="text-sm font-bold text-amber-900">
+                {progressLabels[stepIdx]}
+              </p>
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-amber-200/70">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#FF4D6D] to-[#FF875B] transition-all duration-1000"
+                  style={{ width: stepIdx === 0 ? '35%' : stepIdx === 1 ? '72%' : '92%' }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] font-medium text-amber-700/80">
+                화면을 끄지 말고 잠깐만 기다려 주세요 (보통 15~25초)
+              </p>
+            </div>
           )}
 
-          {/* Error Box */}
+          {/* Error Banner */}
           {error && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-rose-500/35 bg-rose-500/12 p-4 text-sm text-rose-200 leading-relaxed">
-              <AlertCircle className="h-5 w-5 shrink-0 mt-0.5 text-rose-400" />
+            <div className="animate-fade-up mt-4 flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-800 leading-relaxed">
+              <AlertCircle className="h-5 w-5 shrink-0 mt-0.5 text-rose-500" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* Done Box */}
+          {/* Celebration Done Banner */}
           {doneFile && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-emerald-500/35 bg-emerald-500/12 p-4 text-sm text-emerald-200 leading-relaxed">
-              <CheckCircle2 className="h-5 w-5 shrink-0 mt-0.5 text-emerald-400" />
-              <div>
-                <div className="font-bold">저장 완료!</div>
-                <div className="mt-0.5 text-xs text-emerald-300/90 break-all">{doneFile}</div>
+            <div className="animate-fade-up mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="text-[15px] font-extrabold text-emerald-900 flex items-center gap-1">
+                    저장 완료!
+                    <Sparkles className="h-4 w-4 text-amber-500" />
+                  </div>
+                  <p className="mt-0.5 text-xs font-medium text-emerald-800/90 break-all">
+                    {doneFile}
+                  </p>
+                  <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                    다운로드 폴더에서 USB로 바로 복사하시면 됩니다!
+                  </p>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={handleClear}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-white border border-emerald-200 py-2.5 text-sm font-bold text-emerald-700 shadow-xs hover:bg-emerald-100/50 active:scale-[0.99] transition"
+              >
+                <Plus className="h-4 w-4" />
+                다음 노래 바로 받기
+              </button>
             </div>
           )}
         </section>
 
-        {/* Simple Usage Guide */}
-        <p className="mt-5 text-center text-xs text-zinc-500 leading-relaxed">
-          USB 스피커·앰프에서 바로 재생되는 <span className="text-zinc-300 font-medium">표준 MP3 파일</span>로 저장됩니다.
-        </p>
+        {/* Recently Saved List (So Mom never forgets which songs she already saved!) */}
+        {recentTracks.length > 0 && (
+          <section className="animate-fade-up rounded-[28px] bg-white/80 backdrop-blur-md border border-white/90 shadow-[0_10px_30px_rgba(28,25,23,0.04)] p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="inline-flex items-center gap-1.5 text-sm font-extrabold text-stone-800">
+                <History className="h-4 w-4 text-rose-500" />
+                방금 받은 노래 ({recentTracks.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setRecentTracks([]);
+                  localStorage.removeItem('yt_mp3_recent');
+                }}
+                className="text-xs font-semibold text-stone-400 hover:text-stone-600 transition"
+              >
+                목록 지우기
+              </button>
+            </div>
+            <ul className="space-y-2.5">
+              {recentTracks.map((track) => (
+                <li
+                  key={track.id}
+                  className="flex items-center gap-3 rounded-2xl bg-[#FAF8F6] border border-stone-100 p-2.5"
+                >
+                  <img
+                    src={track.thumbnailUrl}
+                    alt={track.title}
+                    className="h-11 w-16 shrink-0 rounded-xl object-cover bg-stone-200"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs sm:text-[13px] font-bold text-stone-800 truncate">
+                      {track.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium text-emerald-600">
+                      MP3 저장됨 · {track.savedAt}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* Friendly 3-Step Mini Guide */}
+        <section className="rounded-[24px] bg-white/70 backdrop-blur-md border border-white/80 px-4 py-4">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {[
+              { step: '1단계', title: '링크 복사', desc: '유튜브 공유 버튼' },
+              { step: '2단계', title: '붙여넣기', desc: '노래 자동 확인' },
+              { step: '3단계', title: 'MP3 받기', desc: 'USB 바로 재생' },
+            ].map((item) => (
+              <div key={item.step} className="px-1">
+                <span className="inline-block rounded-full bg-rose-100/90 px-2.5 py-0.5 text-[10px] font-extrabold text-rose-600">
+                  {item.step}
+                </span>
+                <div className="mt-1.5 text-xs sm:text-[13px] font-extrabold text-stone-800">
+                  {item.title}
+                </div>
+                <div className="mt-0.5 text-[11px] font-medium text-stone-500">
+                  {item.desc}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       </main>
     </div>
   );
