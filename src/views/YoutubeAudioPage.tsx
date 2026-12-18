@@ -146,13 +146,13 @@ export function YoutubeAudioPage() {
 
     const cleanUrl = `https://www.youtube.com/watch?v=${videoId}`;
     setStatus('working');
-    setStatusText('소리를 뽑아내고 있어요... (10~25초 정도 걸려요)');
+    setStatusText('MP3 음악 파일로 변환하고 있어요... (15~30초 정도 걸려요)');
     setError(null);
     setDoneFile(null);
 
     try {
       const res = await fetch(
-        `/api/yt-audio/download?url=${encodeURIComponent(cleanUrl)}&ext=mp4`
+        `/api/yt-audio/download?url=${encodeURIComponent(cleanUrl)}&ext=mp3`
       );
 
       if (!res.ok) {
@@ -162,9 +162,9 @@ export function YoutubeAudioPage() {
         return;
       }
 
-      setStatusText('파일을 저장하고 있어요...');
+      setStatusText('MP3 파일을 저장하고 있어요...');
       const blob = await res.blob();
-      let filename = `${(preview?.title || '유튜브_오디오').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.mp4`;
+      let filename = `${(preview?.title || '유튜브_음악').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.mp3`;
 
       const disp = res.headers.get('Content-Disposition') || '';
       const utf8Match = disp.match(/filename\*=UTF-8''([^;]+)/i);
@@ -219,7 +219,7 @@ export function YoutubeAudioPage() {
             유튜브 링크 넣으면
             <br />
             <span className="bg-gradient-to-r from-rose-400 via-pink-300 to-violet-300 bg-clip-text text-transparent">
-              소리만 MP4로 저장
+              MP3 음악 파일로 저장
             </span>
           </h1>
         </div>
@@ -322,7 +322,7 @@ export function YoutubeAudioPage() {
               ) : (
                 <>
                   <Download className="h-5 w-5" />
-                  {preview ? '이 영상 소리만 MP4로 받기' : 'MP4 파일로 바로 받기'}
+                  {preview ? '이 영상 MP3 음악 파일로 받기' : 'MP3 파일로 바로 받기'}
                 </>
               )}
             </button>
@@ -357,8 +357,7 @@ export function YoutubeAudioPage() {
 
         {/* Simple Usage Guide */}
         <p className="mt-5 text-center text-xs text-zinc-500 leading-relaxed">
-          유튜브에서 <span className="text-zinc-300 font-medium">공유 → 링크 복사</span> 후
-          붙여넣으면 영상이 바로 확인됩니다.
+          USB 스피커·앰프에서 바로 재생되는 <span className="text-zinc-300 font-medium">표준 MP3 파일</span>로 저장됩니다.
         </p>
       </main>
     </div>
