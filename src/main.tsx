@@ -9,17 +9,9 @@ const isLegacyMode =
   new URLSearchParams(window.location.search).get('legacy') === 'korekore'
 
 if ('serviceWorker' in navigator) {
-  if (isLegacyMode) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {})
-    })
-  } else {
-    navigator.serviceWorker.getRegistrations().then((registrations) => {
-      for (const reg of registrations) {
-        reg.unregister()
-      }
-    })
-  }
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
 }
 
 createRoot(document.getElementById('root')!).render(

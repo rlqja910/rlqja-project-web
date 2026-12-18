@@ -12,7 +12,15 @@ import {
   History,
   Volume2,
   RotateCcw,
+  Smartphone,
+  ExternalLink,
+  Share,
 } from 'lucide-react';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 
 interface PreviewInfo {
   videoId: string;
@@ -79,6 +87,70 @@ export function YoutubeAudioPage() {
   const [doneFile, setDoneFile] = useState<string | null>(null);
   const [inputFlash, setInputFlash] = useState(false);
   const [refillNotice, setRefillNotice] = useState<string | null>(null);
+
+  // PWA 홈화면 추가 배너 상태 (이미 앱으로 열었거나 설치 완료 시 숨김)
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
+      localStorage.getItem('downmusic_installed') === '1'
+    );
+  });
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [showManualGuide, setShowManualGuide] = useState(false);
+
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isKakaoInApp = /KAKAOTALK/i.test(ua);
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
+
+  useEffect(() => {
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+    const handleAppInstalled = () => {
+      setIsStandalone(true);
+      setDeferredPrompt(null);
+      try {
+        localStorage.setItem('downmusic_installed', '1');
+      } catch {
+        // ignore
+      }
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (deferredPrompt) {
+      await deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setIsStandalone(true);
+        try {
+          localStorage.setItem('downmusic_installed', '1');
+        } catch {
+          // ignore
+        }
+      }
+      setDeferredPrompt(null);
+    } else {
+      setShowManualGuide((prev) => !prev);
+    }
+  };
+
+  const handleOpenExternalFromKakao = () => {
+    const target = encodeURIComponent(window.location.href);
+    window.location.href = `kakaotalk://web/openExternal?url=${target}`;
+  };
   const [recentTracks, setRecentTracks] = useState<SavedTrack[]>(() => {
     try {
       const raw = localStorage.getItem('yt_mp3_recent');
@@ -320,6 +392,113 @@ export function YoutubeAudioPage() {
       </div>
 
       <main className="relative z-10 w-full max-w-md flex flex-col gap-5">
+        {/* 1-Click Home Screen Install Banner (설치 안 된 모바일 브라우저에서만 자동 표시) */}
+        {!isStandalone && !bannerDismissed && (deferredPrompt || isMobile) && (
+          <div className="animate-fade-up rounded-[24px] bg-white/92 backdrop-blur-xl border border-rose-200/80 shadow-[0_12px_30px_rgba(244,63,94,0.12)] p-3.5 sm:p-4">
+            {isKakaoInApp ? (
+              <div className="space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src="/down-music-192.png"
+                      alt="다운음악"
+                      className="h-11 w-11 rounded-2xl shadow-sm shrink-0"
+                    />
+                    <div>
+                      <div className="text-sm font-extrabold text-stone-900">
+                        홈화면에 &apos;다운음악&apos; 넣기
+                      </div>
+                      <p className="text-xs font-medium text-stone-500">
+                        카톡 안에서는 설치가 안 돼요. 인터넷으로 열어주세요!
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBannerDismissed(true)}
+                    aria-label="닫기"
+                    className="p-1 text-stone-400 hover:text-stone-600"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenExternalFromKakao}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 py-2.5 text-sm font-extrabold text-stone-950 active:scale-[0.99] transition"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  인터넷 브라우저로 바로 열기
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src="/down-music-192.png"
+                      alt="다운음악"
+                      className="h-11 w-11 rounded-2xl shadow-sm shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-sm font-extrabold text-stone-900 truncate">
+                        홈화면에 &apos;다운음악&apos; 추가하기
+                      </div>
+                      <p className="text-xs font-medium text-stone-500 truncate">
+                        앱처럼 버튼 한 번으로 바로 열려요
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBannerDismissed(true)}
+                    aria-label="닫기"
+                    className="p-1 text-stone-400 hover:text-stone-600 shrink-0"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {deferredPrompt ? (
+                  <button
+                    type="button"
+                    onClick={handleInstallClick}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 py-2.5 text-sm font-extrabold text-white active:scale-[0.99] transition"
+                  >
+                    <Smartphone className="h-4 w-4 text-rose-400" />
+                    홈화면에 바로 설치하기
+                  </button>
+                ) : isIos ? (
+                  <div className="rounded-xl bg-rose-50/80 border border-rose-100 px-3 py-2.5 text-xs font-semibold text-stone-700 leading-relaxed flex items-center gap-2">
+                    <Share className="h-4 w-4 text-rose-500 shrink-0" />
+                    <span>
+                      아래 <strong className="text-rose-600">공유 버튼</strong> 누른 뒤{' '}
+                      <strong className="text-rose-600">&apos;홈 화면에 추가&apos;</strong>를 눌러주세요!
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleInstallClick}
+                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 py-2.5 text-sm font-extrabold text-white active:scale-[0.99] transition"
+                    >
+                      <Smartphone className="h-4 w-4 text-rose-400" />
+                      홈화면 추가 방법 보기
+                    </button>
+                    {showManualGuide && (
+                      <p className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-semibold text-stone-700 leading-relaxed">
+                        화면 오른쪽 위(또는 아래) <strong>메뉴(⋮ / ≡)</strong> →{' '}
+                        <strong className="text-rose-600">&apos;홈 화면에 추가&apos;</strong>를 누르시면 됩니다!
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Luxury Boutique Header */}
         <header className="text-center pt-1">
           <div className="inline-flex items-center gap-2.5 rounded-full bg-white/85 backdrop-blur-md border border-rose-200/70 px-4 py-1.5 shadow-[0_6px_20px_rgba(244,63,94,0.08)]">
