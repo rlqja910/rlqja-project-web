@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Headphones,
   ClipboardPaste,
@@ -7,17 +7,109 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  Music2,
 } from 'lucide-react';
 
-const isYoutubeLike = (raw: string) =>
-  /^(https?:\/\/)?(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\/.+/i.test(raw.trim());
+interface PreviewInfo {
+  videoId: string;
+  title: string;
+  authorName: string;
+  thumbnailUrl: string;
+}
+
+const extractYoutubeId = (raw: string): string | null => {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const parsed = new URL(withProto);
+    const host = parsed.hostname.toLowerCase();
+
+    if (host === 'youtu.be' || host === 'www.youtu.be') {
+      const id = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+      return id && id.length >= 6 ? id : null;
+    }
+
+    if (
+      host === 'youtube.com' ||
+      host === 'www.youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com'
+    ) {
+      const v = parsed.searchParams.get('v');
+      if (v && v.length >= 6) return v;
+
+      const shortsMatch = parsed.pathname.match(/^\/(shorts|embed|live)\/([^/?#]+)/);
+      if (shortsMatch?.[2]) return shortsMatch[2];
+    }
+  } catch {
+    return null;
+  }
+  return null;
+};
 
 export function YoutubeAudioPage() {
   const [url, setUrl] = useState('');
+  const [preview, setPreview] = useState<PreviewInfo | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
   const [status, setStatus] = useState<'idle' | 'working' | 'done'>('idle');
   const [statusText, setStatusText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [doneFile, setDoneFile] = useState<string | null>(null);
+
+  // 주소 입력/붙여넣기 즉시 썸네일 + 제목 자동 미리보기 (YouTube oEmbed)
+  useEffect(() => {
+    const videoId = extractYoutubeId(url);
+    if (!videoId) {
+      setPreview(null);
+      setLoadingPreview(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingPreview(true);
+    setError(null);
+
+    const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const fallbackThumb = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`
+        );
+        if (!res.ok) throw new Error('oEmbed failed');
+        const data = await res.json();
+        if (!cancelled) {
+          setPreview({
+            videoId,
+            title: data.title || '유튜브 영상',
+            authorName: data.author_name || '',
+            thumbnailUrl: data.thumbnail_url || fallbackThumb,
+          });
+        }
+      } catch {
+        // oEmbed가 막힌 일부 영상도 기본 썸네일은 표시
+        if (!cancelled) {
+          setPreview({
+            videoId,
+            title: '유튜브 영상이 확인되었습니다',
+            authorName: '',
+            thumbnailUrl: fallbackThumb,
+          });
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingPreview(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [url]);
 
   const handlePaste = async () => {
     try {
@@ -34,6 +126,7 @@ export function YoutubeAudioPage() {
 
   const handleClear = () => {
     setUrl('');
+    setPreview(null);
     setError(null);
     setDoneFile(null);
     setStatus('idle');
@@ -41,24 +134,25 @@ export function YoutubeAudioPage() {
 
   const handleConvertAndDownload = async (e: FormEvent) => {
     e.preventDefault();
-    const trimmed = url.trim();
-    if (!trimmed) {
+    const videoId = extractYoutubeId(url);
+    if (!url.trim()) {
       setError('먼저 유튜브 주소를 넣어 주세요.');
       return;
     }
-    if (!isYoutubeLike(trimmed)) {
+    if (!videoId) {
       setError('유튜브 주소(youtube.com 또는 youtu.be)만 넣을 수 있어요.');
       return;
     }
 
+    const cleanUrl = `https://www.youtube.com/watch?v=${videoId}`;
     setStatus('working');
-    setStatusText('소리를 뽑아내고 있어요... (잠시만 기다려 주세요)');
+    setStatusText('소리를 뽑아내고 있어요... (10~25초 정도 걸려요)');
     setError(null);
     setDoneFile(null);
 
     try {
       const res = await fetch(
-        `/api/yt-audio/download?url=${encodeURIComponent(trimmed)}&ext=mp4`
+        `/api/yt-audio/download?url=${encodeURIComponent(cleanUrl)}&ext=mp4`
       );
 
       if (!res.ok) {
@@ -70,7 +164,7 @@ export function YoutubeAudioPage() {
 
       setStatusText('파일을 저장하고 있어요...');
       const blob = await res.blob();
-      let filename = '유튜브_오디오.mp4';
+      let filename = `${(preview?.title || '유튜브_오디오').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.mp4`;
 
       const disp = res.headers.get('Content-Disposition') || '';
       const utf8Match = disp.match(/filename\*=UTF-8''([^;]+)/i);
@@ -115,13 +209,13 @@ export function YoutubeAudioPage() {
 
       <main className="relative z-10 w-full max-w-md">
         {/* Header */}
-        <div className="text-center mb-7">
+        <div className="text-center mb-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-rose-400/25 bg-rose-500/10 px-4 py-1.5 text-xs font-semibold text-rose-300">
             <Headphones className="h-4 w-4" />
             유튜브 소리만 저장하기
           </div>
 
-          <h1 className="mt-4 text-[30px] sm:text-4xl font-extrabold tracking-tight leading-tight text-white">
+          <h1 className="mt-3.5 text-[28px] sm:text-4xl font-extrabold tracking-tight leading-tight text-white">
             유튜브 링크 넣으면
             <br />
             <span className="bg-gradient-to-r from-rose-400 via-pink-300 to-violet-300 bg-clip-text text-transparent">
@@ -161,6 +255,7 @@ export function YoutubeAudioPage() {
                   value={url}
                   onChange={(e) => {
                     setUrl(e.target.value);
+                    setDoneFile(null);
                     if (error) setError(null);
                   }}
                   className="w-full rounded-2xl border border-white/15 bg-black/50 py-4 pl-4 pr-12 text-base text-white placeholder-zinc-500 outline-none transition focus:border-rose-400/70 focus:ring-2 focus:ring-rose-500/20"
@@ -178,6 +273,41 @@ export function YoutubeAudioPage() {
               </div>
             </div>
 
+            {/* Instant Preview Card */}
+            {loadingPreview && (
+              <div className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-black/35 py-5 text-sm text-zinc-400">
+                <Loader2 className="h-4 w-4 animate-spin text-rose-400" />
+                어떤 영상인지 확인하는 중...
+              </div>
+            )}
+
+            {!loadingPreview && preview && (
+              <div className="overflow-hidden rounded-2xl border border-white/12 bg-black/45 transition-all">
+                <div className="relative aspect-video w-full overflow-hidden bg-zinc-950">
+                  <img
+                    src={preview.thumbnailUrl}
+                    alt={preview.title}
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/70 backdrop-blur px-2.5 py-1 text-[11px] font-semibold text-emerald-300 border border-emerald-400/30">
+                    <Music2 className="h-3 w-3" />
+                    이 영상 맞나요?
+                  </span>
+                </div>
+                <div className="p-3.5 sm:p-4">
+                  <p className="text-sm sm:text-[15px] font-bold text-white leading-snug line-clamp-2">
+                    {preview.title}
+                  </p>
+                  {preview.authorName && (
+                    <p className="mt-1 text-xs text-zinc-400 truncate">
+                      {preview.authorName}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Step 2: 1-Click Download */}
             <button
               type="submit"
@@ -192,7 +322,7 @@ export function YoutubeAudioPage() {
               ) : (
                 <>
                   <Download className="h-5 w-5" />
-                  MP4 파일로 바로 받기
+                  {preview ? '이 영상 소리만 MP4로 받기' : 'MP4 파일로 바로 받기'}
                 </>
               )}
             </button>
@@ -228,7 +358,7 @@ export function YoutubeAudioPage() {
         {/* Simple Usage Guide */}
         <p className="mt-5 text-center text-xs text-zinc-500 leading-relaxed">
           유튜브에서 <span className="text-zinc-300 font-medium">공유 → 링크 복사</span> 후
-          위 버튼만 누르면 바로 저장됩니다.
+          붙여넣으면 영상이 바로 확인됩니다.
         </p>
       </main>
     </div>
