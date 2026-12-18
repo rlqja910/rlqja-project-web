@@ -11,6 +11,7 @@ import {
   Plus,
   History,
   Volume2,
+  RotateCcw,
 } from 'lucide-react';
 
 interface PreviewInfo {
@@ -22,6 +23,8 @@ interface PreviewInfo {
 
 interface SavedTrack {
   id: string;
+  videoId?: string;
+  url?: string;
   title: string;
   filename: string;
   thumbnailUrl: string;
@@ -74,6 +77,8 @@ export function YoutubeAudioPage() {
   const [stepIdx, setStepIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [doneFile, setDoneFile] = useState<string | null>(null);
+  const [inputFlash, setInputFlash] = useState(false);
+  const [refillNotice, setRefillNotice] = useState<string | null>(null);
   const [recentTracks, setRecentTracks] = useState<SavedTrack[]>(() => {
     try {
       const raw = localStorage.getItem('yt_mp3_recent');
@@ -171,7 +176,28 @@ export function YoutubeAudioPage() {
     setPreview(null);
     setError(null);
     setDoneFile(null);
+    setRefillNotice(null);
     setStatus('idle');
+  };
+
+  const handleRefillTrack = (track: SavedTrack) => {
+    const vid =
+      track.videoId ||
+      (track.id.includes('-') ? track.id.slice(0, track.id.lastIndexOf('-')) : '');
+    const targetUrl =
+      track.url || (vid ? `https://www.youtube.com/watch?v=${vid}` : '');
+    if (!targetUrl) return;
+
+    setUrl(targetUrl);
+    setError(null);
+    setDoneFile(null);
+    setStatus('idle');
+    setInputFlash(true);
+    setRefillNotice(`"${track.title}" 링크를 채워뒀어요! 아래 버튼만 누르면 다시 받아요.`);
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => setInputFlash(false), 1200);
+    window.setTimeout(() => setRefillNotice(null), 4000);
   };
 
   const handleConvertAndDownload = async (e: FormEvent) => {
@@ -231,6 +257,8 @@ export function YoutubeAudioPage() {
       // 최근 저장한 곡 기록 (중복 방지, 최대 6곡)
       const newTrack: SavedTrack = {
         id: `${videoId}-${Date.now()}`,
+        videoId,
+        url: cleanUrl,
         title: preview?.title || filename.replace(/\.mp3$/i, ''),
         filename,
         thumbnailUrl: preview?.thumbnailUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
@@ -301,7 +329,7 @@ export function YoutubeAudioPage() {
               />
             </span>
             <span className="text-xs sm:text-[13px] font-bold tracking-tight text-rose-600">
-              유튜브 소리만 쏙 · MP3 음악 저장소
+              다운음악 · 유튜브 MP3 저장소
             </span>
           </div>
 
@@ -369,7 +397,11 @@ export function YoutubeAudioPage() {
                     setStatus('idle');
                     if (error) setError(null);
                   }}
-                  className="w-full rounded-2xl border-2 border-stone-200/90 bg-[#FAF8F6] py-4 pl-4 pr-11 text-[16px] font-medium text-stone-900 placeholder-stone-400 outline-none transition focus:border-rose-400 focus:bg-white focus:ring-4 focus:ring-rose-100"
+                  className={`w-full rounded-2xl border-2 py-4 pl-4 pr-11 text-[16px] font-medium text-stone-900 placeholder-stone-400 outline-none transition duration-300 ${
+                    inputFlash
+                      ? 'border-rose-400 bg-rose-50/70 ring-4 ring-rose-200/80'
+                      : 'border-stone-200/90 bg-[#FAF8F6] focus:border-rose-400 focus:bg-white focus:ring-4 focus:ring-rose-100'
+                  }`}
                 />
                 {url && (
                   <button
@@ -382,6 +414,12 @@ export function YoutubeAudioPage() {
                   </button>
                 )}
               </div>
+              {refillNotice && (
+                <p className="animate-fade-up mt-2 text-xs font-bold text-rose-600 flex items-center gap-1">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{refillNotice}</span>
+                </p>
+              )}
             </div>
 
             {/* Instant Album-Cover Preview */}
@@ -541,7 +579,7 @@ export function YoutubeAudioPage() {
               {recentTracks.map((track) => (
                 <li
                   key={track.id}
-                  className="flex items-center gap-3 rounded-2xl bg-[#FAF8F6] border border-stone-100 p-2.5"
+                  className="flex items-center gap-3 rounded-2xl bg-[#FAF8F6] border border-stone-100 p-2.5 hover:border-rose-200/80 hover:bg-rose-50/30 transition"
                 >
                   <img
                     src={track.thumbnailUrl}
@@ -556,6 +594,14 @@ export function YoutubeAudioPage() {
                       MP3 저장됨 · {track.savedAt}
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRefillTrack(track)}
+                    className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-white border border-rose-200/90 px-2.5 py-2 text-xs font-bold text-rose-600 shadow-xs hover:bg-rose-50 active:scale-95 transition"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    다시 받기
+                  </button>
                 </li>
               ))}
             </ul>
