@@ -1,20 +1,41 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
-import App from './App.tsx'
 import './index.css'
+import { StandbyPage } from './views/StandbyPage.tsx'
+
+const LegacyApp = lazy(() => import('./App.tsx'))
+
+const isLegacyMode =
+  new URLSearchParams(window.location.search).get('legacy') === 'korekore'
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').then(registration => {
-      console.log('SW registered: ', registration);
-    }).catch(registrationError => {
-      console.log('SW registration failed: ', registrationError);
-    });
-  });
+  if (isLegacyMode) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {})
+    })
+  } else {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      for (const reg of registrations) {
+        reg.unregister()
+      }
+    })
+  }
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {isLegacyMode ? (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#09090b] text-zinc-400 flex items-center justify-center text-sm">
+            Loading...
+          </div>
+        }
+      >
+        <LegacyApp />
+      </Suspense>
+    ) : (
+      <StandbyPage />
+    )}
   </StrictMode>,
 )
