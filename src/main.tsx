@@ -1,7 +1,7 @@
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import { StandbyPage } from './views/StandbyPage.tsx'
+import { YoutubeAudioPage } from './views/YoutubeAudioPage.tsx'
 
 const LegacyApp = lazy(() => import('./App.tsx'))
 
@@ -27,7 +27,7 @@ createRoot(document.getElementById('root')!).render(
     {isLegacyMode ? (
       <Suspense
         fallback={
-          <div className="min-h-screen bg-[#09090b] text-zinc-400 flex items-center justify-center text-sm">
+          <div className="min-h-screen bg-[#07070b] text-zinc-400 flex items-center justify-center text-sm">
             Loading...
           </div>
         }
@@ -35,7 +35,7 @@ createRoot(document.getElementById('root')!).render(
         <LegacyApp />
       </Suspense>
     ) : (
-      <StandbyPage />
+      <YoutubeAudioPage />
     )}
   </StrictMode>,
 )
